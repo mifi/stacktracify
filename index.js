@@ -13,6 +13,7 @@ const cli = meow(`
 
   Options
     --file, -f  (default is read from clipboard)
+    --context   Show the source line when it is embedded in the map
 
   Examples
     $ stacktracify /path/to/js.map --file /path/to/my-stacktrace.txt
@@ -23,11 +24,15 @@ const cli = meow(`
       type: 'string',
       shortFlag: 'f',
     },
+    context: {
+      type: 'boolean',
+      default: false,
+    },
   },
 });
 
 
-const { file } = cli.flags;
+const { file, context } = cli.flags;
 
 const mapPath = cli.input[0];
 if (!mapPath) cli.showHelp();
@@ -59,6 +64,20 @@ if (stack.length === 0) throw new Error('No stack found');
 if (header) console.log(header);
 
 await SourceMapConsumer.with(mapContent, null, (smc) => {
+  const sourceLines = new Map();
+
+  function printContext({ source, line, column }) {
+    if (!sourceLines.has(source)) {
+      const content = smc.sourceContentFor(source, true);
+      sourceLines.set(source, content?.split(/\r\n|[\r\n]/));
+    }
+    const text = sourceLines.get(source)?.[line - 1];
+    if (text == null || column < 0 || column > text.length) return;
+    const safeText = text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '�');
+    const indent = text.slice(0, column).replace(/[^\t]/g, ' ');
+    console.log(`      ${safeText}\n      ${indent}^`);
+  }
+
   stack.forEach(({ file: frameFile, methodName, lineNumber, column }) => {
     try {
       if (lineNumber == null || lineNumber < 1) {
@@ -68,6 +87,7 @@ await SourceMapConsumer.with(mapContent, null, (smc) => {
       const pos = smc.originalPositionFor({ line: lineNumber, column });
       if (pos && pos.line != null) {
         console.log(`    at ${pos.name || methodName || '[unknown]'} (${pos.source}:${pos.line}:${pos.column})`);
+        if (context) printContext(pos);
       } else {
         // no mapping found, print the original position instead of dropping the line
         console.log(`    at ${methodName || '[unknown]'} (${frameFile?.trim()}:${lineNumber}:${column})`);
