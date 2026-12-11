@@ -45,6 +45,10 @@ npm install -g stacktracify
 stacktracify /path/to/js.map
 ```
 
+Add `--context` to print the original source line and a caret beneath
+mapped frames when the source map contains the source text. Frames without
+embedded source text still print normally.
+
 Can also read stacktrace from file. For more info:
 ```
 stacktracify --help
