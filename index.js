@@ -40,9 +40,12 @@ if (file !== undefined) {
   str = await clipboardy.read();
 }
 
-let [header, ...lines] = str.trim().split(/\r?\n/);
+const [firstLine, ...remainingLines] = str.trim().split(/\r?\n/);
+const startsWithFrame = firstLine.startsWith('at ') && stackTraceParser.parse(firstLine).length > 0;
+const header = startsWithFrame ? '' : firstLine;
+const lines = startsWithFrame ? [firstLine, ...remainingLines] : remainingLines;
 
-lines = lines.map((line) => {
+const normalizedLines = lines.map((line) => {
   // stacktrace-parser doesn't seem to support stacktrace lines like this:
   // index-12345678.js:1:2 a
   const match = line.match(/^(\s+)([^\s]+:\d+:\d+)\s+([^\s]+)$/);
@@ -53,7 +56,7 @@ lines = lines.map((line) => {
   return line;
 })
 
-const stack = stackTraceParser.parse(lines.join('\n'));
+const stack = stackTraceParser.parse(normalizedLines.join('\n'));
 if (stack.length === 0) throw new Error('No stack found');
 
 if (header) console.log(header);
